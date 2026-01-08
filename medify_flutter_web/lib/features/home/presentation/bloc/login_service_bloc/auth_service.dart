@@ -2,9 +2,20 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  //  final FirebaseAuth _auth = FirebaseAuth.instance;
 
   User? get currentUser => _auth.currentUser;
 
+  /// auth state stream (PERSISTENT)
+  Stream<User?> get authStateChanges => _auth.authStateChanges();
+
+  Future<User?> signIn(String email, String password) async {
+    final result = await _auth.signInWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    return result.user;
+  }
   // ---------------- EMAIL ----------------
 
   Future<UserCredential> signInWithEmail(String email, String password) async {

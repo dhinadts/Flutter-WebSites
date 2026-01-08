@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
+import 'package:go_router/go_router.dart';
+import 'package:medify_flutter_web/features/home/presentation/bloc/home_api_service/home_api_bloc.dart';
+import 'package:medify_flutter_web/features/home/presentation/bloc/home_api_service/home_api_event.dart';
+import 'package:medify_flutter_web/features/home/presentation/bloc/home_api_service/home_api_state.dart';
 import 'package:medify_flutter_web/features/home/presentation/widgets/blog_news_widget.dart';
 import 'package:medify_flutter_web/features/home/presentation/widgets/download_app_widget.dart';
 import 'package:medify_flutter_web/features/home/presentation/widgets/faq_widget.dart';
@@ -11,35 +15,72 @@ import 'package:medify_flutter_web/features/home/presentation/widgets/our_famili
 import 'package:medify_flutter_web/features/home/presentation/widgets/patient_caring_widget.dart';
 import 'package:medify_flutter_web/features/home/presentation/widgets/specialties_section.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../bloc/home_bloc.dart';
-import '../bloc/home_event.dart';
-import '../bloc/home_state.dart';
+import '../bloc/login_service_bloc/home_bloc.dart';
+import '../bloc/login_service_bloc/home_event.dart';
+import '../bloc/login_service_bloc/home_state.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFEAF4FF),
-      body: SingleChildScrollView(
-        child: Column(
-          children: const [
-            TopInfoBanner(),
-            Navbar(),
-            HeroSection(),
-            SearchCard(),
-            LookingForSection(),
-            OffersSection(),
-            SpecializationSection(),
-            MedicalSpecialistSection(),
-            PatientCaringSection(),
-            BlogNewsSection(),
-            OurFamiliesWidget(),
-            FAQWidget(),
-            DownloadAppWidget(),
-            FooterWidget(),
-          ],
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (_) => HomeBloc()..add(CheckAuthStatus())),
+        BlocProvider(create: (_) => HomeApiBloc()..add(LoadStatesEvent())),
+      ],
+      child: Scaffold(
+        body: SingleChildScrollView(
+          child: BlocBuilder<HomeApiBloc, HomeApiState>(
+            builder: (context, apiState) {
+              bool hasResults = false;
+              List<dynamic> results = [];
+
+              if (apiState is HomeApiLoaded && apiState.searchResults != null) {
+                hasResults = true;
+                results = apiState.searchResults!;
+              }
+
+              return SingleChildScrollView(
+                child: Column(
+                  children: [
+                    const TopInfoBanner(),
+                    const Navbar(),
+                    // WRAP THE HERO + SEARCH SEPARATELY
+                    Stack(
+                      children: [
+                        const HeroSection(),
+                        Positioned(
+                          bottom: 0,
+                          left: MediaQuery.of(context).size.width * 0.1,
+                          right: MediaQuery.of(context).size.width * 0.1,
+                          child: const SearchCard(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 120),
+
+                    if (hasResults) ...[
+                      SearchResultsWidget(results),
+                      const DownloadAppWidget(),
+                      const FooterWidget(),
+                    ] else ...[
+                      const LookingForSection(),
+                      const OffersSection(),
+                      const SpecializationSection(),
+                      const MedicalSpecialistSection(),
+                      const PatientCaringSection(),
+                      const BlogNewsSection(),
+                      const OurFamiliesWidget(),
+                      const FAQWidget(),
+                      const DownloadAppWidget(),
+                      const FooterWidget(),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -108,10 +149,34 @@ class Navbar extends StatelessWidget {
 
               const SizedBox(width: 12),
 
-              BlueButton(
-                'Login/SignUp',
-                onPressed: () {
-                  showAuthDialog(context);
+              BlocBuilder<HomeBloc, HomeState>(
+                builder: (context, state) {
+                  if (state is HomeAuthenticated) {
+                    return PopupMenuButton<String>(
+                      icon: const Icon(Icons.account_circle, size: 30),
+                      onSelected: (value) {
+                        if (value == 'logout') {
+                          context.read<HomeBloc>().add(SignOutEvent());
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          enabled: false,
+                          child: Text(state.email!),
+                        ),
+                        const PopupMenuDivider(),
+                        const PopupMenuItem(
+                          value: 'logout',
+                          child: Text('Logout'),
+                        ),
+                      ],
+                    );
+                  }
+
+                  return TextButton(
+                    onPressed: () => context.go('/login'),
+                    child: const Text('Login'),
+                  );
                 },
               ),
             ],
@@ -151,89 +216,41 @@ class HeroSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return Container(
+      height: 480, // give enough height for overlap
+      decoration: const BoxDecoration(color: Color(0xFFEAF4FF)),
       padding: const EdgeInsets.symmetric(horizontal: 80, vertical: 40),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          /// LEFT TEXT
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
+              children: const [
+                Text(
                   'Skip the travel! Find Online',
                   style: TextStyle(fontSize: 24, color: Color(0xFF1B3C74)),
                 ),
-                const SizedBox(height: 10),
-                RichText(
-                  text: const TextSpan(
-                    text: 'Medical ',
-                    style: TextStyle(
-                      fontSize: 44,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black,
-                    ),
-                    children: [
-                      TextSpan(
-                        text: 'Centers',
-                        style: TextStyle(color: Color(0xFF2AA7FF)),
-                      ),
-                    ],
+                SizedBox(height: 10),
+                Text(
+                  'Medical Centers',
+                  style: TextStyle(
+                    fontSize: 44,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF2AA7FF),
                   ),
                 ),
-                const SizedBox(height: 16),
-                const Text(
+                SizedBox(height: 16),
+                Text(
                   'Connect instantly with a 24x7 specialist or choose to\nvideo visit a particular doctor.',
                   style: TextStyle(fontSize: 16, color: Colors.black54),
                 ),
-                const SizedBox(height: 24),
-                const BlueButton('Find Centers'),
               ],
             ),
           ),
-
-          /// RIGHT IMAGES
           Expanded(
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Image.asset('assets/images/heroImage.png', height: 360),
-                  ],
-                ),
-
-                /// Floating badge
-                Positioned(
-                  bottom: 40,
-                  right: 80,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(30),
-                      boxShadow: const [
-                        BoxShadow(color: Colors.black12, blurRadius: 10),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        SvgPicture.asset(
-                          'assets/images/blueTick.svg',
-                          height: 24,
-                        ),
-                        const SizedBox(width: 8),
-                        const Text('Regular Checkup'),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Image.asset('assets/images/heroImage.png', height: 350),
             ),
           ),
         ],
@@ -247,49 +264,130 @@ class SearchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Transform.translate(
-      offset: const Offset(0, -30),
+    return Center(
       child: Container(
         width: 1000,
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 32),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 20)],
-        ),
-        child: Row(
-          children: [
-            _input('state'),
-            const SizedBox(width: 20),
-            _input('city'),
-            const SizedBox(width: 20),
-            SizedBox(
-              height: 56,
-              width: 160,
-              child: ElevatedButton.icon(
-                icon: const Icon(Icons.search),
-                label: const Text('Search'),
-                onPressed: () {},
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2AA7FF),
-                ),
-              ),
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black12,
+              blurRadius: 25,
+              offset: Offset(0, 10),
             ),
           ],
+        ),
+        child: BlocBuilder<HomeApiBloc, HomeApiState>(
+          builder: (context, state) {
+            List<DropdownMenuItem<String>> stateItems = [];
+            List<DropdownMenuItem<String>> cityItems = [];
+
+            String? selectedState;
+            String? selectedCity;
+
+            if (state is HomeApiLoaded) {
+              selectedState = state.selectedState;
+              selectedCity = state.selectedCity;
+
+              stateItems = state.states
+                  .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                  .toList();
+
+              cityItems = state.cities
+                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                  .toList();
+            }
+
+            return Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value: selectedState,
+                    decoration: const InputDecoration(
+                      labelText: 'State',
+                      prefixIcon: Icon(Icons.location_on),
+                    ),
+                    items: stateItems,
+                    onChanged: (val) {
+                      if (val != null) {
+                        context.read<HomeApiBloc>().add(SelectStateEvent(val));
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value: selectedCity,
+                    decoration: const InputDecoration(
+                      labelText: 'City',
+                      prefixIcon: Icon(Icons.location_city),
+                    ),
+                    items: cityItems,
+                    onChanged: (val) {
+                      if (val != null) {
+                        context.read<HomeApiBloc>().add(SelectCityEvent(val));
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 20),
+                SizedBox(
+                  height: 56,
+                  width: 160,
+                  child: ElevatedButton.icon(
+                    icon: const Icon(Icons.search),
+                    label: const Text('Search'),
+                    onPressed: () {
+                      context.read<HomeApiBloc>().add(SearchDataEvent());
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2AA7FF),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
+}
 
-  Widget _input(String hint) {
-    return Expanded(
-      child: TextField(
-        decoration: InputDecoration(
-          hintText: hint,
-          prefixIcon: const Icon(Icons.location_on_outlined),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+class SearchResultsWidget extends StatelessWidget {
+  final List<dynamic> results;
+
+  const SearchResultsWidget(this.results, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          "${results.length} medical centers found",
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
-      ),
+        const SizedBox(height: 16),
+        ...results.map((item) {
+          return Card(
+            child: ListTile(
+              leading: const Icon(Icons.local_hospital),
+              title: Text(item["name"] ?? ""),
+              subtitle: Text("${item["city"]}, ${item["state"]}"),
+              trailing: ElevatedButton(
+                onPressed: () {},
+                child: const Text("Book"),
+              ),
+            ),
+          );
+        }).toList(),
+      ],
     );
   }
 }
@@ -360,17 +458,17 @@ class _AuthDialogState extends State<AuthDialog> {
               if (!isPhoneLogin) ..._emailFields(context),
               if (isPhoneLogin) ..._phoneFields(context),
 
-              if (state is HomeLoading)
+              if (state is HomeApiLoading)
                 const Padding(
                   padding: EdgeInsets.all(16),
                   child: CircularProgressIndicator(),
                 ),
 
-              if (state is HomeError)
+              if (state is HomeApiError)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    state.message,
+                    (state as HomeApiError).message,
                     style: const TextStyle(color: Colors.red),
                   ),
                 ),

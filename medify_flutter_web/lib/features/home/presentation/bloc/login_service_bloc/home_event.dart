@@ -2,6 +2,13 @@ abstract class HomeEvent {}
 
 class LoadHome extends HomeEvent {}
 
+class CheckAuthStatus extends HomeEvent {}
+
+class LoggedIn extends HomeEvent {
+  LoggedIn();
+}
+
+
 class EmailLoginEvent extends HomeEvent {
   final String email;
   final String password;
